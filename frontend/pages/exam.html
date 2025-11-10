@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam Interface - E-Proctoring System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .webcam-container {
+            position: relative;
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        #webcam-video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .verification-status {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        .status-verified {
+            background: rgba(16, 185, 129, 0.9);
+            color: white;
+        }
+
+        .status-warning {
+            background: rgba(245, 158, 11, 0.9);
+            color: white;
+        }
+
+        .status-error {
+            background: rgba(239, 68, 68, 0.9);
+            color: white;
+        }
+
+        .connection-status {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        .status-connected {
+            background: rgba(16, 185, 129, 0.9);
+            color: white;
+        }
+
+        .status-disconnected {
+            background: rgba(239, 68, 68, 0.9);
+            color: white;
+        }
+
+        .alert-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            max-width: 400px;
+            z-index: 50;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .timer-critical {
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .webcam-offline {
+            filter: grayscale(100%);
+            opacity: 0.5;
+        }
+
+        .incidents-counter {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            z-index: 10;
+        }
+
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.35s;
+            stroke: #3b82f6;
+            stroke-dasharray: 126;
+        }
+
+        .exam-question {
+            background: white;
+            border-left: 4px solid #3b82f6;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .exam-option {
+            background: #f9fafb;
+            border: 2px solid #e5e7eb;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .exam-option:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .exam-option.selected {
+            border-color: #3b82f6;
+            background: #dbeafe;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .system-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 4px;
+        }
+
+        .indicator-green { background: #10b981; }
+        .indicator-yellow { background: #f59e0b; }
+        .indicator-red { background: #ef4444; }
+        .indicator-gray { background: #6b7280; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center">
+                    <i class="fas fa-user-shield text-blue-600 text-2xl mr-3"></i>
+                    <h1 class="text-xl font-semibold text-gray-900">E-Proctoring System</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center">
+                        <span class="system-indicator indicator-gray" id="camera-indicator"></span>
+                        <span class="text-sm text-gray-600">Camera</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span class="system-indicator indicator-gray" id="websocket-indicator"></span>
+                        <span class="text-sm text-gray-600">Connection</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span class="system-indicator indicator-gray" id="verification-indicator"></span>
+                        <span class="text-sm text-gray-600">Verification</span>
+                    </div>
+                    <button onclick="logout()" class="text-red-600 hover:text-red-800 text-sm">
+                        <i class="fas fa-sign-out-alt mr-1"></i>Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <div id="loading-overlay" class="loading-overlay">
+            <div class="bg-white rounded-lg p-8 text-center">
+                <div class="loading-spinner mx-auto mb-4"></div>
+                <h3 class="text-lg font-semibold text-gray-900 mb-2">Initializing Exam Session</h3>
+                <p class="text-gray-600">Please wait while we set up your monitoring...</p>
+            </div>
+        </div>
+
+        <!-- Alert Container -->
+        <div id="alert-container"></div>
+
+        <!-- Exam Content -->
+        <div id="exam-content" class="hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Main Exam Area -->
+                <div class="lg:col-span-2 space-y-6">
+                    <!-- Exam Header -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h2 class="text-2xl font-bold text-gray-900" id="exam-title">Sample Examination</h2>
+                                <p class="text-gray-600" id="exam-id">EXAM001</p>
+                            </div>
+                            <div class="text-right">
+                                <div class="flex items-center justify-center mb-2">
+                                    <svg class="progress-ring" width="60" height="60">
+                                        <circle class="progress-ring-circle" stroke="#e5e7eb" stroke-width="4" fill="transparent" r="28" cx="30" cy="30"></circle>
+                                        <circle id="timer-progress" class="progress-ring-circle" stroke-width="4" fill="transparent" r="28" cx="30" cy="30"></circle>
+                                    </svg>
+                                    <div class="ml-4">
+                                        <div class="text-2xl font-bold text-gray-900" id="timer-display">00:00</div>
+                                        <div class="text-sm text-gray-600">Remaining</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Status Bar -->
+                        <div class="flex items-center justify-between text-sm">
+                            <div class="flex items-center space-x-4">
+                                <span class="text-gray-600">Session:</span>
+                                <span class="font-medium text-gray-900" id="session-status">Active</span>
+                            </div>
+                            <div class="flex items-center space-x-4">
+                                <span class="text-gray-600">Monitoring:</span>
+                                <span class="font-medium text-green-600" id="monitoring-status">Active</span>
+                            </div>
+                            <div class="flex items-center space-x-4">
+                                <span class="text-gray-600">Incidents:</span>
+                                <span class="font-medium text-yellow-600" id="incident-count">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Exam Questions -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Question 1 of 5</h3>
+
+                        <div class="exam-question">
+                            <p class="text-gray-800 mb-4">
+                                What is the primary purpose of using face recognition in online examinations?
+                            </p>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="exam-option" onclick="selectOption(this)">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="answer" value="a" class="mr-3">
+                                    <span>To verify student identity throughout the exam</span>
+                                </label>
+                            </div>
+                            <div class="exam-option" onclick="selectOption(this)">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="answer" value="b" class="mr-3">
+                                    <span>To grade the examination automatically</span>
+                                </label>
+                            </div>
+                            <div class="exam-option" onclick="selectOption(this)">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="answer" value="c" class="mr-3">
+                                    <span>To provide technical support to students</span>
+                                </label>
+                            </div>
+                            <div class="exam-option" onclick="selectOption(this)">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="answer" value="d" class="mr-3">
+                                    <span>To generate random exam questions</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Navigation -->
+                        <div class="flex justify-between mt-6">
+                            <button class="px-4 py-2 text-gray-600 hover:text-gray-800">
+                                <i class="fas fa-arrow-left mr-2"></i>Previous
+                            </button>
+                            <button class="px-4 py-2 text-blue-600 hover:text-blue-800">
+                                Next<i class="fas fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Recent Incidents -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Recent Incidents</h3>
+                        <div id="incidents-list" class="space-y-3">
+                            <p class="text-gray-500 text-center py-4">No incidents detected</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Webcam Monitoring Panel -->
+                <div class="space-y-6">
+                    <!-- Webcam Feed -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Live Monitoring</h3>
+
+                        <div class="webcam-container relative">
+                            <video id="webcam-video" autoplay playsinline class="webcam-offline"></video>
+                            <div id="verification-status" class="verification-status status-warning">
+                                <i class="fas fa-exclamation-triangle mr-1"></i>
+                                <span>Initializing...</span>
+                            </div>
+                            <div id="connection-status" class="connection-status status-disconnected">
+                                <i class="fas fa-wifi-slash mr-1"></i>
+                                <span>Disconnected</span>
+                            </div>
+                            <div id="incidents-counter" class="incidents-counter hidden">
+                                <i class="fas fa-exclamation-circle mr-1"></i>
+                                <span id="incidents-badge">0</span>
+                            </div>
+                        </div>
+
+                        <!-- Camera Controls -->
+                        <div class="flex justify-center space-x-4 mt-4">
+                            <button id="start-camera" onclick="startCamera()" disabled
+                                    class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50">
+                                <i class="fas fa-video mr-2"></i>Start Camera
+                            </button>
+                            <button id="stop-camera" onclick="stopCamera()" class="hidden"
+                                    class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
+                                <i class="fas fa-video-slash mr-2"></i>Stop Camera
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- System Status -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">System Status</h3>
+
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-center">
+                                <span class="text-gray-600">Face Recognition</span>
+                                <span id="face-recognition-status" class="text-sm font-medium text-gray-900">Inactive</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-gray-600">Frame Processing</span>
+                                <span id="frame-processing-status" class="text-sm font-medium text-gray-900">0 fps</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-gray-600">Verification Score</span>
+                                <span id="verification-score" class="text-sm font-medium text-gray-900">--</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-gray-600">Session Duration</span>
+                                <span id="session-duration" class="text-sm font-medium text-gray-900">00:00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
+
+                        <div class="space-y-3">
+                            <button onclick="manualVerification()" class="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                                <i class="fas fa-user-check mr-2"></i>Manual Verification
+                            </button>
+                            <button onclick="reportIssue()" class="w-full px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700">
+                                <i class="fas fa-exclamation-triangle mr-2"></i>Report Issue
+                            </button>
+                            <button onclick="requestHelp()" class="w-full px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700">
+                                <i class="fas fa-question-circle mr-2"></i>Request Help
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Guidelines -->
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                        <h4 class="font-semibold text-blue-900 mb-2">
+                            <i class="fas fa-info-circle mr-2"></i>Exam Guidelines
+                        </h4>
+                        <ul class="text-sm text-blue-800 space-y-1">
+                            <li><i class="fas fa-check text-green-600 mr-2"></i>Keep your face visible at all times</li>
+                            <li><i class="fas fa-check text-green-600 mr-2"></i>No other persons should be in the room</li>
+                            <li><i class="fas fa-check text-green-600 mr-2"></i>No unauthorized materials allowed</li>
+                            <li><i class="fas fa-check text-green-600 mr-2"></i>Maintain stable internet connection</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- JavaScript -->
+    <script src="../js/webcam.js"></script>
+    <script src="../js/websocket.js"></script>
+    <script src="../js/exam.js"></script>
+</body>
+</html>
