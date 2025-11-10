@@ -1,0 +1,31 @@
+{
+  "name": "e-proctoring-frontend",
+  "version": "1.0.0",
+  "description": "E-Proctoring System Frontend with Real-time Face Recognition",
+  "main": "frontend/js/main.js",
+  "scripts": {
+    "build": "echo 'No build process required - files are ready to use'",
+    "dev": "python backend/app.py",
+    "start": "python backend/app.py"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.7.2",
+    "chart.js": "^4.4.0"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.3.0"
+  },
+  "keywords": [
+    "e-proctoring",
+    "face-recognition",
+    "education",
+    "monitoring",
+    "webcam"
+  ],
+  "author": "E-Proctoring Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/e-proctoring/system"
+  }
+}
