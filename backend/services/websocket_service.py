@@ -3,6 +3,7 @@
 import json
 import base64
 import logging
+import numpy as np
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 
